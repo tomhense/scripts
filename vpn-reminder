@@ -1,14 +1,33 @@
 #!/usr/bin/env bash
 
-if [ $# -ne 1 ]; then
-	echo "Usage: $(basename "$0") VPNNAME" >&2
+if [ "$#" -lt 1 ]; then
+	echo "Usage: $(basename "$0") VPNNAME [VPNNAME ...]" >&2
 	exit 1
 fi
 
-VPN_NAME="$1"
-if nmcli -t connection show --active | grep -q -i "^${VPN_NAME}:.*:vpn:.*$"; then
-	echo "You are still connected to ${VPN_NAME} vpn"
-	notify-send -a 'Network Manager' -u low "VPN Reminder" "You are still connected to ${VPN_NAME} vpn"
-else 
-	echo "You are currently not connected to ${VPN_NAME} vpn"
+vpn_names=("$@")
+matched_vpns=()
+
+while IFS=: read -r connection_name connection_type; do
+	case ${connection_type,,} in
+		vpn|wireguard) ;;
+		*) continue ;;
+	esac
+
+	for vpn_name in "${vpn_names[@]}"; do
+		if [[ ${connection_name,,} == "${vpn_name,,}" ]]; then
+			matched_vpns+=("$connection_name")
+			break
+		fi
+	done
+done < <(nmcli -t -f NAME,TYPE connection show --active)
+
+if ((${#matched_vpns[@]})); then
+	vpn_list=$(IFS=', '; echo "${matched_vpns[*]}")
+	message="You are still connected to ${vpn_list} vpn"
+	echo "$message"
+	notify-send -a 'Network Manager' -u low "VPN Reminder" "$message"
+else
+	printf 'You are currently not connected to any of: %s\n' \
+		"$(IFS=', '; echo "${vpn_names[*]}")"
 fi
