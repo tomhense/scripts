@@ -1,0 +1,32 @@
+#!/bin/sh
+
+daylight=$(
+	qdbus6 org.kde.KWin.NightLight \
+		/org/kde/KWin/NightLight \
+		org.kde.KWin.NightLight.daylight
+) || exit 1
+
+log() {
+	printf 'MESSAGE=%s\nSYSLOG_IDENTIFIER=set-theme-on-startup\n' "$*" |
+		logger --journald --socket="$XDG_RUNTIME_DIR/systemd/journal/socket"
+}
+
+case "$daylight" in
+	true)
+		look=$(kreadconfig6 --file kdeglobals --group KDE \
+			--key DefaultLightLookAndFeel \
+			--default org.kde.breeze.desktop)
+		;;
+	false)
+		look=$(kreadconfig6 --file kdeglobals --group KDE \
+			--key DefaultDarkLookAndFeel \
+			--default org.kde.breezedark.desktop)
+		;;
+	*)
+		echo "Unexpected Night Light daylight value: $daylight" >&2
+		exit 1
+		;;
+esac
+
+plasma-apply-lookandfeel -a "$look"
+log "Applied $look (daylight=$daylight)"

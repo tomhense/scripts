@@ -1,0 +1,20 @@
+#!/bin/sh
+LIBREWOLF_DIR="$HOME/.librewolf"
+
+# Choose the firsting existing LIBREWOLF binary from this list
+LIBREWOLF=${firefox:-librewolf}
+
+# Prepend $LIBREWOLF_PROFILE for all entries that are not absolute paths
+# Second interal sed expression escapes the slashes from the path
+SED_COMMAND="s/^([^/])/$(echo $LIBREWOLF_DIR | sed 's/\//\\\//g')\/\1/g"
+PROFILE_DIR="$(grep -Po '(?<=Path=).+' "$LIBREWOLF_DIR/profiles.ini" | sed -E "$SED_COMMAND" | fzf)"
+
+if [ "$PROFILE_DIR" != '' ]; then
+	echo "Chose profile $PROFILE_DIR"
+	nohup $LIBREWOLF --profile "$PROFILE_DIR" >/dev/null 2>&1 &
+	exit 0
+else
+	echo 'Empty profile selection' >&2
+	exit 1
+fi
+
