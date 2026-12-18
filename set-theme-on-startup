@@ -11,16 +11,42 @@ log() {
 		logger --journald --socket="$XDG_RUNTIME_DIR/systemd/journal/socket"
 }
 
+set_brightness_pct() {
+	pct=$1
+	displays=$(
+		qdbus6 org.kde.ScreenBrightness \
+			/org/kde/ScreenBrightness \
+			org.kde.ScreenBrightness.DisplaysDBusNames
+	) || return 1
+
+	for disp in $displays; do
+		max=$(
+			qdbus6 org.kde.ScreenBrightness \
+				"/org/kde/ScreenBrightness/$disp" \
+				org.kde.ScreenBrightness.Display.MaxBrightness
+		) || continue
+
+		target=$((max * pct / 100))
+		# 0 = show OSD, 1 = silent (suppress OSD popup)
+		qdbus6 org.kde.ScreenBrightness \
+			"/org/kde/ScreenBrightness/$disp" \
+			org.kde.ScreenBrightness.Display.SetBrightness "$target" 1
+		log "Set $disp brightness to ${pct}% ($target/$max)"
+	done
+}
+
 case "$daylight" in
 	true)
 		look=$(kreadconfig6 --file kdeglobals --group KDE \
 			--key DefaultLightLookAndFeel \
 			--default org.kde.breeze.desktop)
+		brightness_pct=100
 		;;
 	false)
 		look=$(kreadconfig6 --file kdeglobals --group KDE \
 			--key DefaultDarkLookAndFeel \
 			--default org.kde.breezedark.desktop)
+		brightness_pct=20
 		;;
 	*)
 		echo "Unexpected Night Light daylight value: $daylight" >&2
@@ -30,3 +56,6 @@ esac
 
 plasma-apply-lookandfeel -a "$look"
 log "Applied $look (daylight=$daylight)"
+
+set_brightness_pct "$brightness_pct"
+log "Set brightness of all screens to $brightness_pct (daylight=$daylight)"
